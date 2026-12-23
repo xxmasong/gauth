@@ -1,0 +1,33 @@
+{
+  "name": "gauth",
+  "short_name": "gauth",
+  "description": "Sign in with Google in the browser. gauth keeps the active account's tokens and updates the Google credential your n8n workflows share.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "hsl(95 22% 7%)",
+  "theme_color": "hsl(95 22% 7%)",
+  "icons": [
+    {
+      "src": "/site/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/site/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/site/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/site/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
