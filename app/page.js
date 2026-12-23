@@ -1,4 +1,4 @@
-import { readActive } from "../lib/store.js";
+import { readActive, readHistory } from "../lib/store.js";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +16,7 @@ function GoogleG({ size = 18 }) {
 }
 
 export default async function Home() {
-  const active = await readActive();
+  const [active, history] = await Promise.all([readActive(), readHistory()]);
 
   const card = {
     width: "min(460px, 94vw)",
@@ -174,6 +174,28 @@ export default async function Home() {
             You&apos;ll be asked to grant access to your Workspace apps.
           </p>
         </>
+      )}
+
+      {history.length > 0 && (
+        <section aria-labelledby="history-title" style={{ marginTop: 26, borderTop: "1px solid rgba(120,150,210,.14)", paddingTop: 18 }}>
+          <h2 id="history-title" style={{ fontSize: 12, fontWeight: 600, letterSpacing: ".08em", textTransform: "uppercase", color: "#8a9bbd", margin: "0 0 10px" }}>
+            Recent switches
+          </h2>
+          <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
+            {history.slice(0, 6).map((h) => (
+              <li key={h.at + h.email} style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13 }}>
+                <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span style={{ color: h.action === "connected" ? "#34d399" : "#94a3b8" }}>{h.action === "connected" ? "Connected" : "Disconnected"}</span>{" "}
+                  {h.email}
+                  {h.n8n ? <span style={{ color: "#5f6f8e" }}> · n8n {h.n8n}</span> : null}
+                </span>
+                <time dateTime={h.at} style={{ color: "#5f6f8e", flex: "none" }}>
+                  {new Date(h.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                </time>
+              </li>
+            ))}
+          </ol>
+        </section>
       )}
     </main>
   );

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { exchangeAndStore } from "../../../../lib/google.js";
 import { pushToN8n } from "../../../../lib/n8n.js";
+import { appendHistory, n8nOutcome } from "../../../../lib/store.js";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +21,7 @@ export async function GET(req) {
   try {
     const record = await exchangeAndStore(code);
     const n8nResult = await pushToN8n(record);
+    await appendHistory({ action: "connected", email: record.email, name: record.name, n8n: n8nOutcome(n8nResult) });
     const base = process.env.APP_BASE_URL || url.origin;
     const res = NextResponse.redirect(`${base}/?connected=${encodeURIComponent(record.email)}`);
     res.cookies.delete("oauth_state");
