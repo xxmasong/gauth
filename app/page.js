@@ -1,202 +1,256 @@
-import { readActive, readHistory } from "../lib/store.js";
+import { cookies } from "next/headers";
+import { getView } from "../lib/view.js";
+import { DEMO_ACCOUNTS } from "../lib/demo.js";
+import Header from "./components/Header.js";
+import Avatar from "./components/Avatar.js";
+import LocalTime from "./components/LocalTime.js";
+import SubmitButton from "./components/SubmitButton.js";
 
 export const dynamic = "force-dynamic";
 
-const SCOPE_TAGS = ["Drive", "Sheets", "Docs", "Slides", "Calendar", "Forms", "Gmail", "Contacts", "Tasks"];
+const SCOPE_NAMES = {
+  drive: "Drive", spreadsheets: "Sheets", documents: "Docs", presentations: "Slides", calendar: "Calendar",
+  "forms.body": "Forms", "gmail.modify": "Gmail", contacts: "Contacts", tasks: "Tasks",
+};
 
-function GoogleG({ size = 18 }) {
+const NOTICES = {
+  connected: "Account connected. The n8n credential now points at it.",
+  switched: "Account switched. n8n was told and its credential updated.",
+  disconnected: "Account disconnected. Workflows using it will pause until you connect another.",
+  same: "That account is already active. Nothing changed.",
+  reset: "Demo data reset to the starting sample.",
+};
+const ERRORS = {
+  session: "Your demo session expired. Reload the page to start a new one.",
+  "demo-off": "Demo actions are off because this server runs in live mode.",
+  oauth: "Google sign-in did not finish. Try again.",
+  state: "Sign-in check failed (state mismatch). Start the sign-in again.",
+  key: "Tokens were not stored: GAUTH_ENCRYPTION_KEY is missing or invalid.",
+};
+
+function scopeNames(scopes) {
+  const names = scopes.map((s) => SCOPE_NAMES[s.split("/").pop()]).filter(Boolean);
+  return [...new Set(names)];
+}
+
+function Envelope({ sealed }) {
+  const [v, iv, tag, ct] = sealed.split(".");
+  const short = ct.length > 120 ? `${ct.slice(0, 120)}…` : ct;
   return (
-    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
-      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-    </svg>
+    <div className="envelope" aria-label="Sealed token value as stored on disk">
+      <b>{v}</b>.<i title="IV">{iv}</i>.<i title="Auth tag">{tag}</i>.{short}
+    </div>
   );
 }
 
-export default async function Home() {
-  const [active, history] = await Promise.all([readActive(), readHistory()]);
-
-  const card = {
-    width: "min(460px, 94vw)",
-    background: "rgba(18, 26, 46, 0.72)",
-    border: "1px solid rgba(120, 150, 210, 0.16)",
-    borderRadius: 24,
-    padding: "34px 32px",
-    boxShadow: "0 24px 70px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05)",
-    backdropFilter: "blur(18px)",
-    WebkitBackdropFilter: "blur(18px)",
-  };
-  const btnBase = {
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    padding: "13px 20px",
-    borderRadius: 12,
-    textDecoration: "none",
-    fontWeight: 600,
-    fontSize: 15,
-    border: "none",
-    cursor: "pointer",
-    transition: "transform .12s ease, filter .12s ease",
-  };
-  const primary = {
-    ...btnBase,
-    background: "linear-gradient(135deg, #2f7cff 0%, #4f6bff 100%)",
-    color: "#fff",
-    boxShadow: "0 8px 24px rgba(47,124,255,.35)",
-    flex: 1,
-  };
-  const ghost = {
-    ...btnBase,
-    background: "rgba(255,255,255,.06)",
-    color: "#dfe6f5",
-    border: "1px solid rgba(255,255,255,.10)",
-  };
-  const googleBtn = {
-    ...btnBase,
-    width: "100%",
-    background: "#ffffff",
-    color: "#1f2430",
-    fontWeight: 600,
-    padding: "14px 20px",
-    boxShadow: "0 8px 24px rgba(0,0,0,.35)",
-  };
-
+function AccountCard({ view }) {
+  const a = view.active;
+  if (!a) {
+    return (
+      <section className="card card-account" aria-labelledby="acc-title">
+        <h2 id="acc-title" className="label">
+          Active account <span className="status off">None</span>
+        </h2>
+        <div className="empty">
+          <p>No Google account is active. n8n workflows that use the gauth credential are paused until you connect one.</p>
+          <a className="btn btn-primary" href="/connect">
+            {view.demo ? "Connect a demo account" : "Sign in with Google"}
+          </a>
+        </div>
+      </section>
+    );
+  }
   return (
-    <main style={card}>
-      {/* header */}
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 6 }}>
-        <div
-          style={{
-            width: 42, height: 42, borderRadius: 12,
-            background: "linear-gradient(135deg, #2f7cff, #7b5cff)",
-            display: "flex", alignItems: "center", justifyContent: "center",
-            boxShadow: "0 6px 18px rgba(80,90,255,.4)",
-          }}
-        >
-          <GoogleG size={22} />
-        </div>
-        <div>
-          <h1 style={{ fontSize: 19, margin: 0, fontWeight: 800, letterSpacing: -0.3 }}>
-            Google Account
-          </h1>
-          <div style={{ fontSize: 12.5, color: "#8a9bbd", marginTop: 2 }}>
-            Active identity for your automations
-          </div>
-        </div>
-        <div style={{ marginLeft: "auto" }}>
-          <span
-            style={{
-              display: "inline-flex", alignItems: "center", gap: 6,
-              fontSize: 12, fontWeight: 600,
-              padding: "5px 10px", borderRadius: 999,
-              background: active ? "rgba(52,211,153,.14)" : "rgba(148,163,184,.14)",
-              color: active ? "#34d399" : "#94a3b8",
-              border: `1px solid ${active ? "rgba(52,211,153,.3)" : "rgba(148,163,184,.25)"}`,
-            }}
-          >
-            <span style={{ width: 7, height: 7, borderRadius: 999, background: active ? "#34d399" : "#94a3b8" }} />
-            {active ? "Connected" : "Not connected"}
-          </span>
+    <section className="card card-account" aria-labelledby="acc-title">
+      <h2 id="acc-title" className="label">
+        Active account <span className="status">Connected</span>
+      </h2>
+      <div className="who">
+        <Avatar name={a.name} email={a.email} hue={a.hue} picture={a.picture} />
+        <div style={{ minWidth: 0 }}>
+          <div className="who-name">{a.name || a.email}</div>
+          <div className="who-email">{a.email}</div>
         </div>
       </div>
-
-      <p style={{ color: "#9fb0cc", fontSize: 13.5, lineHeight: 1.5, margin: "14px 0 22px" }}>
-        This account is used by n8n &amp; AI automations across Drive, Sheets, Docs, Calendar, Gmail and more.
+      <ul className="chips" aria-label="Granted Google scopes">
+        {scopeNames(a.scopes).map((s) => (
+          <li key={s}>{s}</li>
+        ))}
+      </ul>
+      <div className="actions">
+        <a className="btn btn-primary" href="/connect">
+          Switch account
+        </a>
+        <form method="post" action={view.demo ? "/api/demo/disconnect" : "/api/auth/logout"}>
+          <SubmitButton className="btn btn-danger">Disconnect</SubmitButton>
+        </form>
+      </div>
+      <p className="meta">
+        Connected <LocalTime iso={a.connectedAt} style="long" />
+        {a.n8nCredentialId ? <> · n8n credential <code>{a.n8nCredentialId}</code></> : null}
       </p>
+    </section>
+  );
+}
 
-      {active ? (
+function RestCard({ view }) {
+  const a = view.active;
+  return (
+    <section className="card card-rest" aria-labelledby="rest-title">
+      <h2 id="rest-title" className="label">Tokens at rest</h2>
+      {view.sealed ? (
         <>
-          <div
-            style={{
-              display: "flex", alignItems: "center", gap: 14,
-              background: "rgba(8,14,26,.6)",
-              border: "1px solid rgba(120,150,210,.14)",
-              borderRadius: 16, padding: 16, marginBottom: 18,
-            }}
-          >
-            {active.picture ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={active.picture}
-                alt=""
-                width={48}
-                height={48}
-                style={{ borderRadius: "50%", border: "2px solid rgba(255,255,255,.12)" }}
-              />
-            ) : (
-              <div style={{ width: 48, height: 48, borderRadius: "50%", background: "#2a3550" }} />
-            )}
-            <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 700, fontSize: 15.5 }}>{active.name || active.email}</div>
-              <div style={{ color: "#8a9bbd", fontSize: 13, overflow: "hidden", textOverflow: "ellipsis" }}>
-                {active.email}
-              </div>
-            </div>
-          </div>
-
-          {/* scope chips */}
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 7, marginBottom: 22 }}>
-            {SCOPE_TAGS.map((s) => (
-              <span
-                key={s}
-                style={{
-                  fontSize: 11.5, fontWeight: 500, color: "#aebbd6",
-                  padding: "4px 10px", borderRadius: 999,
-                  background: "rgba(120,150,210,.10)",
-                  border: "1px solid rgba(120,150,210,.16)",
-                }}
-              >
-                {s}
-              </span>
-            ))}
-          </div>
-
-          <div style={{ display: "flex", gap: 12 }}>
-            <a href="/api/auth/login" style={primary}>Switch account</a>
-            <a href="/api/auth/logout" style={ghost}>Logout</a>
-          </div>
-
-          <p style={{ color: "#5f6f8e", fontSize: 11.5, marginTop: 18, marginBottom: 0, textAlign: "center" }}>
-            Connected {new Date(active.connectedAt).toLocaleString()}
+          <p className="reply">This is exactly what sits in the token file:</p>
+          <Envelope sealed={view.sealed} />
+          <dl className="kv">
+            <dt>Cipher</dt>
+            <dd>AES-256-GCM, 12-byte random IV</dd>
+            <dt>Key</dt>
+            <dd>
+              <code>GAUTH_ENCRYPTION_KEY</code> (env, never on disk)
+            </dd>
+            <dt>Bound to</dt>
+            <dd>{a?.email} (authenticated data)</dd>
+            {a?.accessMasked ? (
+              <>
+                <dt>Access</dt>
+                <dd className="mono">{a.accessMasked}</dd>
+                <dt>Refresh</dt>
+                <dd className="mono">{a.refreshMasked}</dd>
+              </>
+            ) : null}
+          </dl>
+          <p className="fine">
+            {view.demo
+              ? "Demo tokens are fake strings, sealed the same way real ones are. Without a configured key the demo uses a random key per server start."
+              : "A wrong key or an edited file fails to open instead of returning garbage."}
           </p>
+        </>
+      ) : view.legacyPlaintext ? (
+        <p className="reply">This record was written by an older version in plain text. It is sealed on the next sign-in.</p>
+      ) : (
+        <p className="fine">Nothing stored. Disconnecting deletes the token file.</p>
+      )}
+    </section>
+  );
+}
+
+function WebhookCard({ view }) {
+  const [last, ...older] = view.deliveries;
+  return (
+    <section className="card card-webhook" aria-labelledby="hook-title">
+      <h2 id="hook-title" className="label">
+        n8n notification
+        {view.demo ? <span className="count">simulated</span> : null}
+      </h2>
+      {last ? (
+        <>
+          <div className="delivery-line">
+            <span className="mono">POST {last.target}</span>
+            <span className={last.ok ? "code-ok" : "code-bad"}>{last.status || "error"}</span>
+            {typeof last.ms === "number" ? <span className="t-sub">{last.ms} ms</span> : null}
+            <span className="t-sub">
+              <LocalTime iso={last.at} rel />
+            </span>
+          </div>
+          {last.response?.message ? <p className="reply">{last.response.message}</p> : null}
+          {last.error ? <p className="reply">{last.error}</p> : null}
+          <pre className="payload" aria-label="Webhook payload">{JSON.stringify(last.event, null, 2)}</pre>
+          {older.length ? (
+            <p className="fine">
+              {older.length} earlier {older.length === 1 ? "delivery" : "deliveries"}, all {older.every((d) => d.ok) ? "accepted" : "logged"}. The payload never carries tokens.
+            </p>
+          ) : null}
         </>
       ) : (
-        <>
-          <a href="/api/auth/login" style={googleBtn}>
-            <GoogleG size={18} />
-            Sign in with Google
-          </a>
-          <p style={{ color: "#5f6f8e", fontSize: 11.5, marginTop: 16, marginBottom: 0, textAlign: "center" }}>
-            You&apos;ll be asked to grant access to your Workspace apps.
-          </p>
-        </>
+        <p className="fine">
+          No deliveries yet. Set <code>N8N_WEBHOOK_URL</code> to an n8n Webhook node and every switch is posted there.
+        </p>
       )}
+    </section>
+  );
+}
 
-      {history.length > 0 && (
-        <section aria-labelledby="history-title" style={{ marginTop: 26, borderTop: "1px solid rgba(120,150,210,.14)", paddingTop: 18 }}>
-          <h2 id="history-title" style={{ fontSize: 12, fontWeight: 600, letterSpacing: ".08em", textTransform: "uppercase", color: "#8a9bbd", margin: "0 0 10px" }}>
-            Recent switches
-          </h2>
-          <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
-            {history.slice(0, 6).map((h) => (
-              <li key={h.at + h.email} style={{ display: "flex", justifyContent: "space-between", gap: 12, fontSize: 13 }}>
-                <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  <span style={{ color: h.action === "connected" ? "#34d399" : "#94a3b8" }}>{h.action === "connected" ? "Connected" : "Disconnected"}</span>{" "}
-                  {h.email}
-                  {h.n8n ? <span style={{ color: "#5f6f8e" }}> · n8n {h.n8n}</span> : null}
-                </span>
-                <time dateTime={h.at} style={{ color: "#5f6f8e", flex: "none" }}>
-                  {new Date(h.at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-                </time>
+const TAGS = {
+  "account.switched": ["Switched", "tag swap"],
+  "account.connected": ["Connected", "tag"],
+  "account.disconnected": ["Disconnected", "tag off"],
+};
+
+function HistoryCard({ view }) {
+  const list = view.history;
+  return (
+    <section className="card card-history" aria-labelledby="hist-title">
+      <h2 id="hist-title" className="label">
+        Switch history <span className="count">{list.length} events</span>
+      </h2>
+      {list.length ? (
+        <ol className="timeline">
+          {list.map((h, i) => {
+            const key = h.event || (h.action === "disconnected" ? "account.disconnected" : "account.connected");
+            const [word, cls] = TAGS[key] || TAGS["account.connected"];
+            return (
+              <li key={h.at + h.email + i} className={i === 0 ? "newest" : undefined}>
+                {h.action === "disconnected" ? <span className="dot-off" aria-hidden="true" /> : <Avatar small name={h.name} email={h.email} hue={hueFor(h.email)} />}
+                <div className="t-main">
+                  <div className="t-title">{h.name || h.email}</div>
+                  <div className="t-sub">
+                    <span className={cls}>{word}</span>
+                    <span className="hide-sm">{h.email} · </span>n8n {h.n8n || "n/a"}
+                  </div>
+                </div>
+                <div className="t-when">
+                  <LocalTime iso={h.at} />
+                </div>
               </li>
-            ))}
-          </ol>
-        </section>
+            );
+          })}
+        </ol>
+      ) : (
+        <p className="fine">No switches yet. Connect an account and it shows up here.</p>
       )}
-    </main>
+    </section>
+  );
+}
+
+const hueFor = (email) => DEMO_ACCOUNTS.find((a) => a.email === email)?.hue ?? 250;
+
+export default async function Home({ searchParams }) {
+  const view = await getView(cookies().get("gauth_demo")?.value);
+  const notice = NOTICES[searchParams?.notice];
+  const error = ERRORS[searchParams?.error] || view.error;
+
+  return (
+    <div className="shell">
+      <Header demo={view.demo} />
+      <main>
+        <div className="intro">
+          <h1>
+            One Google account behind <em>every</em> n8n workflow.
+          </h1>
+          <p>
+            Switch the identity your automations use in one step. gauth stores the tokens sealed, updates the n8n credential and tells your workflows.
+            {view.demo ? " This is the demo: the accounts are fictional and nothing talks to Google." : ""}
+          </p>
+        </div>
+        {notice ? (
+          <div className="notice" role="status">
+            {notice}
+          </div>
+        ) : null}
+        {error ? (
+          <div className="notice error" role="alert">
+            {error}
+            <a href="/">Reload</a>
+          </div>
+        ) : null}
+        <div className="grid">
+          <AccountCard view={view} />
+          <WebhookCard view={view} />
+          <RestCard view={view} />
+          <HistoryCard view={view} />
+        </div>
+      </main>
+    </div>
   );
 }
