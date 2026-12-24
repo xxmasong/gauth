@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getFreshTokens } from "../../../lib/google.js";
+import { isDemo } from "../../../lib/mode.js";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,9 @@ function matches(given, expected) {
 // `Authorization: Bearer <TOKEN_API_SECRET>`. The endpoint stays closed when
 // the secret is not configured, so a missing env var never exposes tokens.
 export async function GET(req) {
+  if (isDemo()) {
+    return NextResponse.json({ error: "token endpoint is off in demo mode: demo accounts have no real tokens" }, { status: 403 });
+  }
   const secret = process.env.TOKEN_API_SECRET;
   if (!secret) {
     return NextResponse.json({ error: "token endpoint disabled: TOKEN_API_SECRET is not set" }, { status: 503 });
