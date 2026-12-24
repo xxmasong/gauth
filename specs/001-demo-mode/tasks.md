@@ -1,0 +1,11 @@
+# Tasks
+- [x] Mode detection
+- [x] Shared state store with file backend
+- [x] Fictional accounts + seed
+- [x] Visitor cookie middleware
+- [x] Demo routes (connect, disconnect, reset)
+- [x] Account chooser page
+- [x] Dashboard: active account, token at rest, n8n delivery, history
+- [x] Notices, empty, loading and error states
+- [x] Themes + responsive check at 390/820/1440
+- [x] Tests for the demo flow
