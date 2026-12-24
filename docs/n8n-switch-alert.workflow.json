@@ -1,0 +1,93 @@
+{
+  "name": "gauth: Google account switch alert",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "gauth-switch",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "5b0c1f1e-6a77-4a51-9d0e-0a5f8f0b0001",
+      "name": "gauth webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0],
+      "webhookId": "gauth-switch"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.headers['x-gauth-secret'] }}",
+              "value2": "={{ $env.GAUTH_WEBHOOK_SECRET }}"
+            }
+          ]
+        }
+      },
+      "id": "5b0c1f1e-6a77-4a51-9d0e-0a5f8f0b0002",
+      "name": "Secret matches?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [240, 0]
+    },
+    {
+      "parameters": {
+        "keepOnlySet": true,
+        "values": {
+          "string": [
+            { "name": "event", "value": "={{ $json.body.event }}" },
+            { "name": "activeEmail", "value": "={{ $json.body.account ? $json.body.account.email : '' }}" },
+            {
+              "name": "message",
+              "value": "={{ $json.body.event === 'account.disconnected' ? 'No Google account is active: ' + $json.body.previous.email + ' was disconnected.' : 'Workflows now run as ' + $json.body.account.email + ($json.body.previous ? ' (was ' + $json.body.previous.email + ')' : '') + '.' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5b0c1f1e-6a77-4a51-9d0e-0a5f8f0b0003",
+      "name": "Build message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [480, -100]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { workflow: 'Google account alert', message: $json.message } }}",
+        "options": {}
+      },
+      "id": "5b0c1f1e-6a77-4a51-9d0e-0a5f8f0b0004",
+      "name": "Reply to gauth",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [720, -100]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { error: 'bad secret' } }}",
+        "options": { "responseCode": 401 }
+      },
+      "id": "5b0c1f1e-6a77-4a51-9d0e-0a5f8f0b0005",
+      "name": "Reject",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [480, 120]
+    }
+  ],
+  "connections": {
+    "gauth webhook": { "main": [[{ "node": "Secret matches?", "type": "main", "index": 0 }]] },
+    "Secret matches?": {
+      "main": [
+        [{ "node": "Build message", "type": "main", "index": 0 }],
+        [{ "node": "Reject", "type": "main", "index": 0 }]
+      ]
+    },
+    "Build message": { "main": [[{ "node": "Reply to gauth", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "pinData": {}
+}
